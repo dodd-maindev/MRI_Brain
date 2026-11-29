@@ -17,7 +17,7 @@ from mus_net.utils.uncertainty_decomposition import decompose_beta_uncertainty
 
 ROOT = "/content/drive/MyDrive"
 METHODS = [("B0", "edl_mus_net.yaml", "edl_mus_net_experiments_v1"), ("B2", "edl_soft_label.yaml", "edl_b2_soft_v1"),
-           ("M", "edl_beta_binomial.yaml", "edl_m_betabinomial_v1")]
+           ("M", "edl_beta_binomial.yaml", "edl_m_betabinomial_v1"), ("B2-Avg", "edl_averaging_soft.yaml", "edl_b2_avg_v1")]
 
 
 @torch.no_grad()
@@ -64,8 +64,7 @@ def logistic_auroc_gain(alea: np.ndarray, epi: np.ndarray, err: np.ndarray, seed
 def main() -> None:
     """Print evidence-inflation statistics and AUROCs against trivial baselines for B0, B2, M."""
     ap = argparse.ArgumentParser(description="Evidence inflation and confounding diagnostics.")
-    ap.add_argument("--fold", type=int, default=1)
-    ap.add_argument("--max_pixels", type=int, default=400_000)
+    ap.add_argument("--fold", type=int, default=1); ap.add_argument("--max_pixels", type=int, default=400_000)
     args = ap.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cache = Path(f"{ROOT}/lidc_full_v2/lidc_packed_cache_25d.npz")
@@ -73,8 +72,7 @@ def main() -> None:
     base["dataset"]["data_directory"] = str(cache.parent)
     idx = get_filtered_fold_val_indices(cache, base)[args.fold]
     with np.load(cache) as c, np.load(cache.parent / "lidc_multi_annotator_cache.npz") as m:
-        counts = np.minimum(c["num_annotators"][idx], 4)
-        masks = center_crop_64(m["annotator_masks"], 64)[idx]
+        counts, masks = np.minimum(c["num_annotators"][idx], 4), center_crop_64(m["annotator_masks"], 64)[idx]
     votes = np.stack([masks[i, :n].sum(0) for i, n in enumerate(counts)]).astype(np.float32)
     roi = compute_union_roi_mask(masks, counts, dilate_px=3)
     disagree = ((votes > 0) & (votes < counts[:, None, None]))[roi].astype(np.uint8)
@@ -82,9 +80,11 @@ def main() -> None:
     print("| Method | S_branch med | S_final p5/p50/p95 | Inflation | epi<1e-3 | rho(alea,epi) | "
           "AUROC dis: alea / epi / 4p(1-p) / -dist / C_lm | err AUROC: alea -> alea+epi |")
     for name, cfg_name, folder in METHODS:
+        ckpt = Path(f"{ROOT}/{folder}/checkpoints/best_model_fold_{args.fold}.pth")
+        if not ckpt.exists(): continue
         cfg = yaml.safe_load(Path(f"/content/mus_net/configs/{cfg_name}").read_text(encoding="utf-8"))
         cfg["dataset"]["data_directory"] = str(cache.parent)
-        mp = collect_maps(cfg, Path(f"{ROOT}/{folder}/checkpoints/best_model_fold_{args.fold}.pth"), args.fold, device)
+        mp = collect_maps(cfg, ckpt, args.fold, device)
         trivial = {"var": 4.0 * mp["prob"] * (1.0 - mp["prob"]), "dist": boundary_proximity_score(mp["prob"])}
         err = ((mp["prob"] >= 0.5) != (votes / counts[:, None, None] >= 0.5))[roi].astype(np.uint8)
         sel = {k: v[roi][pick] for k, v in {**mp, **trivial}.items()}

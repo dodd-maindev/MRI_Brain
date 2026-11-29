@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from mus_net.models.adaptive_window import AdaptiveMultiWindowModule
 from mus_net.models.evidential_fusion import (
-    DempsterShaferWindowFusion, EvidentialProjectionHead, combine_two_opinions, opinion_to_beta_and_prob,
+    DempsterShaferWindowFusion, EvidentialProjectionHead, opinion_to_beta_and_prob,
 )
 from mus_net.models.ffm import FeatureFilterBranch
 from mus_net.models.prob_attention_unet import ProbabilisticAttentionUNet
@@ -24,7 +24,7 @@ class MultiWindowSegmentationNetwork(nn.Module):
         use_uim: bool = True, use_ffm: bool = True, use_uncertainty_gate: bool = False,
         use_adaptive_window: bool = False, otsu_soft: bool = False, otsu_temperature: float = 0.05,
         unet_stages: int = 5, use_aspp_bottleneck: bool = False, dropout_rate: float = 0.0,
-        in_channels: int = 1, use_evidential: bool = False,
+        in_channels: int = 1, use_evidential: bool = False, evidential_fusion_mode: str = "dempster",
     ) -> None:
         """Initialize FEM branches, UIM, FFM, optional AdaWindow/EDL-MWF, and fusion head."""
         super().__init__()
@@ -43,7 +43,7 @@ class MultiWindowSegmentationNetwork(nn.Module):
             for b in ["lung", "medias", "raw"]
         })
         self.evidential_heads = nn.ModuleDict({b: EvidentialProjectionHead(base_channels) for b in ["lung", "medias", "raw"]}) if use_evidential else None
-        self.ds_fusion = DempsterShaferWindowFusion(self.active_branches) if use_evidential else None
+        self.ds_fusion = DempsterShaferWindowFusion(self.active_branches, evidential_fusion_mode) if use_evidential else None
         self.uncertainty_gate = CrossWindowUncertaintyGate(base_channels, self.active_branches) if (use_uncertainty_gate and not use_evidential) else None
 
         fusion_in = len(self.active_branches) * (base_channels + c_fem)
@@ -81,7 +81,7 @@ class MultiWindowSegmentationNetwork(nn.Module):
         if self.ds_fusion is not None and self.use_uim:
             fused, op_mw, window_weights, conflict_lm = self.ds_fusion(y_feats, f_feats, opinions)
             _, _, op_head = self.fusion_head(fused)
-            op_final, _ = combine_two_opinions(op_head, op_mw)
+            op_final = self.ds_fusion.fuse_final(op_head, op_mw)
             a_f, bt_f, final_pred = opinion_to_beta_and_prob(op_final)
             final_ev, epi_u = (a_f, bt_f), op_final[2]
         elif self.uncertainty_gate is not None and self.use_uim:

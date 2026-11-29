@@ -60,9 +60,11 @@ def main() -> None:
     print("| Method | DSC_ann0(avg-branch) | S p5/p50/p95 | band px | rho(S,4p(1-p)) | "
           "dis: AUROC S | dis: 4p(1-p) -> +S | err: AUROC S | err: 4p(1-p) -> +S |")
     for name, cfg_name, folder in METHODS:
+        ckpt = Path(f"{ROOT}/{folder}/checkpoints/best_model_fold_{args.fold}.pth")
+        if not ckpt.exists(): continue
         cfg = yaml.safe_load(Path(f"/content/mus_net/configs/{cfg_name}").read_text(encoding="utf-8"))
         cfg["dataset"]["data_directory"] = str(cache.parent)
-        mp = collect_averaged_branch_maps(cfg, Path(f"{ROOT}/{folder}/checkpoints/best_model_fold_{args.fold}.pth"), args.fold, device)
+        mp = collect_averaged_branch_maps(cfg, ckpt, args.fold, device)
         dsc = global_dice(mp["prob"] >= 0.5, masks[:, 0] > 0)
         band = roi & (mp["prob"] >= args.band_low) & (mp["prob"] <= args.band_high)
         var = (4.0 * mp["prob"] * (1.0 - mp["prob"]))[band]

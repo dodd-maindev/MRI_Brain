@@ -68,7 +68,8 @@ def main() -> None:
     methods = [("B0", "/content/mus_net/configs/edl_mus_net.yaml", "/content/drive/MyDrive/edl_mus_net_experiments_v1"),
                ("B1", "/content/mus_net/configs/edl_random_annotator.yaml", "/content/drive/MyDrive/edl_b1_random_v1"),
                ("B2", "/content/mus_net/configs/edl_soft_label.yaml", "/content/drive/MyDrive/edl_b2_soft_v1"),
-               ("M", "/content/mus_net/configs/edl_beta_binomial.yaml", "/content/drive/MyDrive/edl_m_betabinomial_v1")]
+               ("M", "/content/mus_net/configs/edl_beta_binomial.yaml", "/content/drive/MyDrive/edl_m_betabinomial_v1"),
+               ("B2-Avg", "/content/mus_net/configs/edl_averaging_soft.yaml", "/content/drive/MyDrive/edl_b2_avg_v1")]
     base_cfg = yaml.safe_load(Path(methods[0][1]).read_text(encoding="utf-8"))
     base_cfg["dataset"]["data_directory"] = str(Path(args.cache_path).parent)
     fold_indices = get_filtered_fold_val_indices(Path(args.cache_path), base_cfg)

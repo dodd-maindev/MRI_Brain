@@ -48,24 +48,38 @@ def opinion_to_beta_and_prob(opinion: Opinion) -> Tuple[torch.Tensor, torch.Tens
     return alpha, beta, prob
 
 
-class DempsterShaferWindowFusion(nn.Module):
-    """Parameter-free Dempster-Shafer multi-window fusion and epistemic feature modulation."""
+def average_opinions(opinions: List[Opinion]) -> Opinion:
+    """Combine dependent Subjective Logic opinions via Jøsang's Averaging Belief Fusion."""
+    e_pos = torch.stack([b_p * (2.0 / torch.clamp(u, min=1e-5)) for b_p, _, u in opinions], dim=0).mean(dim=0)
+    e_neg = torch.stack([b_n * (2.0 / torch.clamp(u, min=1e-5)) for _, b_n, u in opinions], dim=0).mean(dim=0)
+    strength = e_pos + e_neg + 2.0
+    return e_pos / strength, e_neg / strength, 2.0 / strength
 
-    def __init__(self, active_branches: List[str]) -> None:
-        """Store active branch ordering."""
+
+class DempsterShaferWindowFusion(nn.Module):
+    """Parameter-free evidential multi-window fusion supporting Dempster and Averaging rules."""
+
+    def __init__(self, active_branches: List[str], fusion_mode: str = "dempster") -> None:
+        """Store active branch ordering and belief fusion mode ('dempster' or 'averaging')."""
         super().__init__()
-        self.active_branches = active_branches
+        self.active_branches, self.fusion_mode = active_branches, fusion_mode
+
+    def fuse_final(self, head_opinion: Opinion, multi_window_opinion: Opinion) -> Opinion:
+        """Fuse head and multi-window opinions using the configured belief fusion rule."""
+        if self.fusion_mode == "averaging":
+            return average_opinions([head_opinion, multi_window_opinion])
+        return combine_two_opinions(head_opinion, multi_window_opinion)[0]
 
     def forward(
-        self,
-        y_features: List[torch.Tensor],
-        f_features: List[torch.Tensor],
-        opinions: Dict[str, Opinion],
+        self, y_features: List[torch.Tensor], f_features: List[torch.Tensor], opinions: Dict[str, Opinion],
     ) -> Tuple[torch.Tensor, Opinion, Dict[str, torch.Tensor], Optional[torch.Tensor]]:
-        """Fuse branch opinions via Dempster-Shafer and modulate features by (1 - u_i)."""
-        fused_op = opinions[self.active_branches[0]]
-        for b in self.active_branches[1:]:
-            fused_op, _ = combine_two_opinions(fused_op, opinions[b])
+        """Fuse branch opinions and modulate features by normalized epistemic confidence."""
+        if self.fusion_mode == "averaging":
+            fused_op = average_opinions([opinions[b] for b in self.active_branches])
+        else:
+            fused_op = opinions[self.active_branches[0]]
+            for b in self.active_branches[1:]:
+                fused_op, _ = combine_two_opinions(fused_op, opinions[b])
 
         conflict_lm = None
         if "lung" in opinions and "medias" in opinions:

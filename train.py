@@ -25,6 +25,7 @@ def build_network_from_config(config: dict) -> MultiWindowSegmentationNetwork:
         unet_stages=m.get("unet_stages", 5), use_aspp_bottleneck=m.get("use_aspp_bottleneck", False),
         dropout_rate=m.get("dropout_rate", 0.0), in_channels=in_ch,
         use_evidential=ab.get("use_evidential", False),
+        evidential_fusion_mode=ab.get("evidential_fusion_mode", "dempster"),
     )
 
 

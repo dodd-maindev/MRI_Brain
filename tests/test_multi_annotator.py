@@ -87,4 +87,4 @@ def test_josang_averaging_fusion_preserves_mean_strength() -> None:
     x = {k: torch.rand(1, 1, 32, 32) for k in ["raw", "lung", "medias"]}
     out = net(x)
     s_final = float((out["final_evidence"][0] + out["final_evidence"][1]).mean())
-    assert 2.0 <= s_final <= 102.0 and out["conflict_map"] is not None
+    assert 2.0 <= s_final <= 1002.0 and out["conflict_map"] is not None

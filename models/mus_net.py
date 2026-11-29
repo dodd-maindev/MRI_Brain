@@ -42,15 +42,13 @@ class MultiWindowSegmentationNetwork(nn.Module):
             b: FeatureFilterBranch(base_channels, ft[b], beta, attention_downsample_ratio, otsu_soft, otsu_temperature)
             for b in ["lung", "medias", "raw"]
         })
-        self.evidential_heads = nn.ModuleDict({b: EvidentialProjectionHead(base_channels) for b in ["lung", "medias", "raw"]}) if use_evidential else None
+        max_ev = 500.0 if evidential_fusion_mode == "averaging" else 50.0
+        self.evidential_heads = nn.ModuleDict({b: EvidentialProjectionHead(base_channels, max_ev) for b in ["lung", "medias", "raw"]}) if use_evidential else None
         self.ds_fusion = DempsterShaferWindowFusion(self.active_branches, evidential_fusion_mode) if use_evidential else None
         self.uncertainty_gate = CrossWindowUncertaintyGate(base_channels, self.active_branches) if (use_uncertainty_gate and not use_evidential) else None
 
         fusion_in = len(self.active_branches) * (base_channels + c_fem)
-        head_out: List[nn.Module] = (
-            [EvidentialProjectionHead(base_channels)] if use_evidential
-            else [nn.Conv2d(base_channels, 1, kernel_size=1), nn.Sigmoid()]
-        )
+        head_out: List[nn.Module] = ([EvidentialProjectionHead(base_channels, max_ev)] if use_evidential else [nn.Conv2d(base_channels, 1, kernel_size=1), nn.Sigmoid()])
         self.fusion_head = nn.Sequential(
             ConvolutionalBlock(fusion_in, base_channels * 2),
             ConvolutionalBlock(base_channels * 2, base_channels),

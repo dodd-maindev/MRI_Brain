@@ -11,14 +11,15 @@ Opinion = Tuple[torch.Tensor, torch.Tensor, torch.Tensor]
 class EvidentialProjectionHead(nn.Module):
     """Maps feature maps to non-negative Beta evidence (e+, e-) and Subjective Opinion."""
 
-    def __init__(self, in_channels: int) -> None:
-        """Initialize 1x1 evidence projection layer."""
+    def __init__(self, in_channels: int, max_evidence: float = 50.0) -> None:
+        """Initialize 1x1 evidence projection layer and upper evidence bound."""
         super().__init__()
         self.evidence_conv = nn.Conv2d(in_channels, 2, kernel_size=1)
+        self.max_evidence = max_evidence
 
     def forward(self, features: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, Opinion]:
         """Compute Beta parameters (alpha, beta) and Opinion (b+, b-, u)."""
-        evidence = torch.clamp(F.softplus(self.evidence_conv(features)), max=50.0)
+        evidence = torch.clamp(F.softplus(self.evidence_conv(features)), max=self.max_evidence)
         e_pos, e_neg = evidence[:, 0:1], evidence[:, 1:2]
         alpha, beta = e_pos + 1.0, e_neg + 1.0
         strength = alpha + beta
